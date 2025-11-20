@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>GhostHacker: Visual Upgrade</title>
+    <style>
+        /* --- 核心基础样式 --- */
+        :root {
+            --bg: #050505;
+            --primary: #00ff41; 
+            --secondary: #008F11; 
+            --alert: #ff0055; 
+            --gold: #ffd700; 
+            --card-bg: #111;
+            --border: 1px solid #333;
+        }
+
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            margin: 0; background-color: var(--bg); color: var(--primary);
+            font-family: 'Courier New', Courier, monospace; height: 100vh;
+            overflow: hidden; display: flex; flex-direction: column;
+        }
+
+        /* --- 1. 全新设计的弹窗系统 (Modal) --- */
+        #modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.85); z-index: 2000;
+            display: none; justify-content: center; align-items: center;
+            backdrop-filter: blur(2px);
+            animation: fadeIn 0.2s ease-out;
+        }
+
+        .modal-box {
+            background: #000; border: 1px solid var(--primary);
+            width: 85%; max-width: 400px; padding: 20px;
+            box-shadow: 0 0 20px rgba(0, 255, 65, 0.2);
+            text-align: center;
+            transform: scale(0.9); animation: popIn 0.2s forwards;
+            position: relative;
+        }
+        /* 错误状态的弹窗 */
+        .modal-box.error { border-color: var(--alert); box-shadow: 0 0 20px rgba(255, 0, 85, 0.2); }
+        .modal-box.error h2 { color: var(--alert); border-color: var(--alert); }
+        .modal-box.error .modal-btn { border-color: var(--alert); color: var(--alert); }
+
+        .modal-box h2 { 
+            margin-top: 0; border-bottom: 1px solid var(--primary); padding-bottom: 10px; 
+            font-size: 20px; text-transform: uppercase; letter-spacing: 2px;
+        }
+        
+        .modal-msg { font-size: 14px; line-height: 1.5; margin: 20px 0; color: #ddd; }
+        .modal-reward { font-size: 18px; color: var(--gold); margin-bottom: 20px; font-weight: bold; }
+
+        .modal-btn {
+            background: #002200; color: var(--primary); border: 1px solid var(--primary);
+            padding: 10px 30px; font-family: inherit; font-size: 14px; cursor: pointer;
+            text-transform: uppercase; width: 100%;
+        }
+        .modal-btn:active { background: var(--primary); color: black; }
+
+        /* --- 2. 顶部轻提示 (Toast) --- */
+        #toast-container {
+            position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+            z-index: 3000; width: 90%; max-width: 400px; pointer-events: none;
+        }
+        .toast {
+            background: rgba(0, 10, 0, 0.95); border: 1px solid var(--primary); color: var(--primary);
+            padding: 12px; margin-bottom: 10px; font-size: 12px; text-align: center;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+            animation: slideDown 0.3s ease-out, fadeOut 0.5s ease-in 2.5s forwards;
+        }
+        .toast.error { border-color: var(--alert); color: var(--alert); }
+
+        /* 动画定义 */
+        @keyframes popIn { to { transform: scale(1); } }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideDown { from { transform: translateY(-20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        @keyframes fadeOut { to { opacity: 0; visibility: hidden; } }
+
+        /* --- 原有游戏样式保持不变 --- */
+        /* 加载/结局遮罩 */
+        #game-loader {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; z-index: 9999;
+            display: flex; justify-content: center; align-items: center; flex-direction: column;
+            transition: opacity 0.5s;
+        }
+        .loader { border: 2px solid var(--primary); width: 40px; height: 40px; animation: spin 1s infinite linear; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* 结局界面 */
+        #ending-ui {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; z-index: 9998; display: none;
+            justify-content: center; align-items: center; flex-direction: column;
+        }
+        .ending-text { font-size: 24px; color: var(--alert); text-align: center; animation: blink 0.5s infinite; }
+        @keyframes blink { 50% { opacity: 0; } }
+
+        /* 布局 */
+        header { background: #000; border-bottom: 1px solid var(--secondary); padding: 0 15px; display: flex; justify-content: space-between; align-items: center; height: 50px; flex-shrink: 0; }
+        .btc-box { color: #f7931a; font-weight: bold; }
+        .rank-box { font-size: 12px; color: #888; }
+        #app-container { flex: 1; position: relative; overflow: hidden; }
+        .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: var(--bg); display: none; flex-direction: column; overflow-y: auto; padding: 15px; padding-bottom: 50px; }
+        .screen.active { display: flex; }
+        
+        /* 组件 */
+        h2 { border-left: 4px solid var(--primary); padding-left: 10px; margin: 10px 0; color: white; font-size: 18px; }
+        .btn { background: #002200; color: var(--primary); border: 1px solid var(--primary); padding: 12px; margin: 5px 0; width: 100%; text-align: center; font-family: inherit; font-size: 16px; cursor: pointer; }
+        .nav-back { background: #220000; border-color: var(--alert); color: var(--alert); margin-bottom: 15px; position: sticky; top: 0; z-index: 10; }
+
+        /* Hub */
+        .hub-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; }
+        .hub-card { background: var(--card-bg); border: var(--border); padding: 20px; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 110px; }
+        .hub-icon { font-size: 32px; margin-bottom: 10px; }
+        
+        /* Game Area */
+        #game-area { flex: 1; display: flex; flex-direction: column; }
+        .story-box { background: #111; border-left: 2px solid var(--gold); padding: 12px; margin-bottom: 15px; font-size: 13px; color: #ddd; line-height: 1.4; }
+        .story-title { color: var(--gold); font-weight: bold; margin-bottom: 5px; display: block; }
+        .code-editor { background: #080808; border: 1px solid #333; padding: 15px; margin-bottom: 10px; font-family: 'Consolas', monospace; font-size: 14px; color: #fff; line-height: 1.6; white-space: pre-wrap; flex: 1; }
+        .blank { color: var(--alert); border-bottom: 1px dashed var(--alert); }
+        .filled { color: var(--primary); font-weight: bold; border-bottom: 1px solid var(--primary); }
+        .keyboard-area { background: #111; border-top: 1px solid #333; padding: 10px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; position: sticky; bottom: 0; }
+        .key-btn { background: #222; color: white; border: 1px solid #444; padding: 10px; border-radius: 4px; font-size: 12px; }
+        .run-btn { grid-column: span 3; background: #004400; border-color: var(--primary); color: white; font-weight: bold; }
+
+        /* Levels */
+        .chapter-header { color: #888; margin: 20px 0 10px 0; font-size: 12px; border-bottom: 1px solid #333; padding-bottom: 5px; text-transform: uppercase; letter-spacing: 2px; }
+        .level-node { border-left: 2px solid #333; margin-left: 10px; padding-left: 20px; position: relative; margin-bottom: 25px; }
+        .level-node::before { content: ''; position: absolute; left: -6px; top: 0; width: 10px; height: 10px; background: #000; border: 2px solid #555; border-radius: 50%; }
+        .level-node.unlocked::before { border-color: var(--primary); background: var(--primary); }
+        .level-node.locked { opacity: 0.3; filter: grayscale(1); pointer-events: none; }
+        .lvl-title { font-weight: bold; color: white; margin-bottom: 5px; }
+        .lvl-info { font-size: 12px; color: #888; }
+
+        /* Shop & Inv */
+        .shop-nav { display: flex; gap: 5px; margin-bottom: 10px; }
+        .shop-tab { flex: 1; padding: 8px; font-size: 12px; border: 1px solid #333; text-align: center; color: #666; }
+        .shop-tab.active { background: var(--primary); color: black; border-color: var(--primary); }
+        .shop-item { display: flex; border: 1px solid #333; margin-bottom: 8px; background: #0a0a0a; padding: 8px; align-items: center; }
+        .buy-btn { background: #111; border: 1px solid #f7931a; color: #f7931a; padding: 5px 10px; font-size: 12px; min-width: 70px; margin-left: auto;}
+        .inv-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+        .inv-slot { aspect-ratio: 1; border: 1px solid #333; background: #111; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 10px; text-align: center; }
+        .inv-icon { font-size: 24px; margin-bottom: 5px; }
+
+    </style>
+</head>
+<body>
+
+    <!-- 1. 游戏加载层 -->
+    <div id="game-loader">
+        <div class="loader"></div>
+        <div style="margin-top: 20px;">GhostOS v5.0 Initializing...</div>
+    </div>
+
+    <!-- 2. 新：通用弹窗 (Modal) -->
+    <div id="modal-overlay">
+        <div id="modal-box" class="modal-box">
+            <h2 id="modal-title">TITLE</h2>
+            <p id="modal-msg" class="modal-msg">Message goes here</p>
+            <div id="modal-reward-area" class="modal-reward" style="display:none"></div>
+            <button id="modal-btn" class="modal-btn">CONFIRM</button>
+        </div>
+    </div>
+
+    <!-- 3. 新：顶部通知 (Toast) -->
+    <div id="toast-container"></div>
+
+    <!-- 4. 结局界面 -->
+    <div id="ending-ui">
+        <div class="ending-text">⚠️ TARGET DESTROYED ⚠️</div>
+        <div style="margin: 20px 0; color: white;">CENTRIFUGE RPM: <span id="rpm-counter" style="color:red">9999</span></div>
+        <div style="font-size:12px; color:#aaa; margin-bottom: 20px;">STUXNET PROTOCOL EXECUTED.</div>
+        <div style="font-size:14px; color:var(--gold);">MISSION COMPLETE</div>
+        <button class="btn" style="margin-top:30px; width: 200px;" onclick="location.reload()">[ SYSTEM REBOOT ]</button>
+    </div>
+
+    <header>
+        <div class="rank-box" id="level-display">LEVEL: 1</div>
+        <div class="btc-box" id="btc-display">₿ 0.000</div>
+    </header>
+
+    <div id="app-container">
+        <!-- Screens (Hub, Levels, Gameplay, Shop, Warehouse) -->
+        
+        <!-- Hub -->
+        <div id="screen-hub" class="screen active">
+            <div style="text-align: center; margin: 20px 0;">
+                <div style="font-size: 40px;">💀</div>
+                <h3>GHOST OS</h3>
+            </div>
+            <div class="hub-grid">
+                <div class="hub-card" onclick="game.navigate('levels')"><span class="hub-icon">🌍</span><div>入侵任务</div></div>
+                <div class="hub-card" onclick="game.navigate('shop')"><span class="hub-icon">🛒</span><div>黑市交易</div></div>
+                <div class="hub-card" onclick="game.navigate('warehouse')"><span class="hub-icon">🏰</span><div>资产清单</div></div>
+                <div class="hub-card" style="color:#f7931a; border-color:#333" onclick="game.mine()"><span class="hub-icon">⛏️</span><div id="mine-status">挖矿程序</div></div>
+            </div>
+        </div>
+
+        <!-- Levels -->
+        <div id="screen-levels" class="screen">
+            <button class="btn nav-back" onclick="game.navigate('hub')">⬅ 返回主控</button>
+            <h2>全球节点地图</h2>
+            <div id="levels-container"></div>
+        </div>
+
+        <!-- Gameplay -->
+        <div id="screen-gameplay" class="screen">
+            <button class="btn nav-back" onclick="game.quitLevel()">⬅ 放弃任务</button>
+            <div id="game-area">
+                <div class="story-box">
+                    <span id="story-title" class="story-title"></span>
+                    <span id="story-text"></span>
+                </div>
+                <div id="code-display" class="code-editor"></div>
+                <div style="color:#666; font-size:12px; margin-bottom:5px; text-align:right" id="task-hint"></div>
+            </div>
+            <div id="keyboard-display" class="keyboard-area"></div>
+        </div>
+
+        <!-- Shop -->
+        <div id="screen-shop" class="screen">
+            <button class="btn nav-back" onclick="game.navigate('hub')">⬅ 返回主控</button>
+            <div class="shop-nav">
+                <div id="tab-miner" class="shop-tab active" onclick="game.renderShop('miner')">硬件</div>
+                <div id="tab-asset" class="shop-tab" onclick="game.renderShop('asset')">资产</div>
+                <div id="tab-tool" class="shop-tab" onclick="game.renderShop('tool')">工具</div>
+            </div>
+            <div id="shop-list"></div>
+        </div>
+
+        <!-- Warehouse -->
+        <div id="screen-warehouse" class="screen">
+            <button class="btn nav-back" onclick="game.navigate('hub')">⬅ 返回主控</button>
+            <h2>我的资产</h2>
+            <div id="inv-list" class="inv-grid"></div>
+        </div>
+    </div>
+
+<script>
+    // --- 核心 UI 系统 (Modal & Toast) ---
+    const UI = {
+        // 显示通知条 (顶部滑出)
+        toast: function(msg, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            el.className = `toast ${type}`;
+            el.innerText = (type === 'success' ? '[OK] ' : '[ERR] ') + msg;
+            container.appendChild(el);
+            // 动画结束后自动移除 (2.8s match css animation)
+            setTimeout(() => el.remove(), 2800);
+        },
+
+        // 显示大弹窗 (中央)
+        modal: function(title, msg, type, onConfirm, rewardText) {
+            const overlay = document.getElementById('modal-overlay');
+            const box = document.getElementById('modal-box');
+            const titleEl = document.getElementById('modal-title');
+            const msgEl = document.getElementById('modal-msg');
+            const rewardEl = document.getElementById('modal-reward-area');
+            const btn = document.getElementById('modal-btn');
+
+            // 设置内容
+            titleEl.innerText = title;
+            msgEl.innerText = msg;
+            
+            // 样式重置
+            box.className = 'modal-box'; 
+            if(type === 'error') box.classList.add('error');
+
+            // 奖励显示
+            if(rewardText) {
+                rewardEl.style.display = 'block';
+                rewardEl.innerText = rewardText;
+            } else {
+                rewardEl.style.display = 'none';
+            }
+
+            // 按钮事件
+            btn.onclick = () => {
+                overlay.style.display = 'none';
+                if(onConfirm) onConfirm();
+            };
+
+            overlay.style.display = 'flex';
+        }
+    };
+
+    // --- 15关数据 ---
+    const LEVELS = [
+        // Chapter 1
+        { id: 1, title: "宣告 (Hello World)", story: "劫持时代广场大屏。向世界问好。", code: "print('____')", answer: "I am Zero", keys: ["I am Zero", "Hello", "Error"], reward: 0.005 },
+        { id: 2, title: "窃取 (Variables)", story: "把目标余额赋值给你的钱包。", code: "balance = 5000\nmy_wallet = ____", answer: "balance", keys: ["balance", "5000", "0"], reward: 0.008 },
+        { id: 3, title: "伪装 (Strings)", story: "拼接问候语字符串。", code: "name = 'Admin'\nmsg = 'Hello ' + ____", answer: "name", keys: ["name", "'Admin'", "msg"], reward: 0.010 },
+        { id: 4, title: "门禁 (Booleans)", story: "判断 uid 是否为 0。", code: "uid = 0\nis_admin = (uid ____ 0)", answer: "==", keys: ["==", "=", ">"], reward: 0.012 },
+        { id: 5, title: "抉择 (If/Else)", story: "如果追踪 > 90%，切断电源。", code: "trace = 95\n____ trace > 90:\n  cut_power()", answer: "if", keys: ["if", "else", "for"], reward: 0.015 },
+        // Chapter 2
+        { id: 6, title: "扫描 (Lists)", story: "提取列表中的第一个 IP。", code: "ips = ['10.0.0.1', '192.168.0.5']\ntarget = ips[____]", answer: "0", keys: ["0", "1", "len"], reward: 0.020 },
+        { id: 7, title: "轰炸 (Loops)", story: "遍历 IP 列表发动攻击。", code: "for ip ____ ips:\n  ddos(ip)", answer: "in", keys: ["in", "range", "at"], reward: 0.025 },
+        { id: 8, title: "渗透 (Dicts)", story: "查找字典中 CEO 的密码。", code: "db = {'admin': '123', 'ceo': 'money'}\npwd = db[____]", answer: "'ceo'", keys: ["'ceo'", "ceo", "0"], reward: 0.030 },
+        { id: 9, title: "爆破 (While)", story: "当 locked 为真时持续尝试。", code: "____ locked:\n  try_unlock()", answer: "while", keys: ["while", "if", "for"], reward: 0.035 },
+        { id: 10, title: "武器 (Functions)", story: "定义一个通用注入函数。", code: "____ inject(target):\n  upload(target)", answer: "def", keys: ["def", "class", "func"], reward: 0.040 },
+        // Chapter 3
+        { id: 11, title: "随机 (Random)", story: "生成随机签名。", code: "import random\nsig = random.____(1, 100)", answer: "randint", keys: ["randint", "rand", "int"], reward: 0.050 },
+        { id: 12, title: "窃密 (File I/O)", story: "读取日志文件。", code: "f = open('log.txt', 'r')\ndata = f.____()", answer: "read", keys: ["read", "write", "open"], reward: 0.060 },
+        { id: 13, title: "静默 (Try/Except)", story: "捕获连接错误。", code: "try:\n  connect()\n____:\n  pass", answer: "except", keys: ["except", "else", "catch"], reward: 0.070 },
+        { id: 14, title: "军团 (Classes)", story: "实例化 Botnet 对象。", code: "class Botnet:\n  def run(self): pass\n\narmy = ____()", answer: "Botnet", keys: ["Botnet", "class", "self"], reward: 0.080 },
+        { id: 15, title: "震网 (Logic Bomb)", story: "终局：实际转速9999，监控转速1000。", code: "real_rpm = 9999\nmonitor_rpm = 1000\nreturn ____, monitor_rpm", answer: "real_rpm", keys: ["real_rpm", "monitor_rpm", "9999"], reward: 0.500 }
+    ];
+
+    // --- 商品数据 ---
+    const SHOP_DB = [
+        { id: 'm1', name: '树莓派集群', type: 'miner', price: 0.005, power: 0.001, icon: '🍓', desc: '1 H/s' },
+        { id: 'm2', name: 'GTX 3090', type: 'miner', price: 0.050, power: 0.008, icon: '📼', desc: '8 H/s' },
+        { id: 'm3', name: '专业矿场', type: 'miner', price: 0.200, power: 0.040, icon: '🏭', desc: '40 H/s' },
+        { id: 'a1', name: '匿名面具', type: 'asset', price: 0.010, icon: '🎭', desc: '黑客标配' },
+        { id: 'a2', name: 'CyberTruck', type: 'asset', price: 0.500, icon: '🚙', desc: '防弹皮卡' },
+        { id: 'a3', name: '海景别墅', type: 'asset', price: 1.500, icon: '🏖️', desc: '迈阿密' },
+        { id: 'a4', name: '湾流 G650', type: 'asset', price: 2.000, icon: '✈️', desc: '私人飞机' },
+        { id: 'a5', name: '末日地堡', type: 'asset', price: 5.000, icon: '☢️', desc: '最后防线' },
+        { id: 't1', name: 'Python 手册', type: 'tool', price: 0.020, icon: '🐍', desc: '知识库' }
+    ];
+
+    const Game = {
+        state: { btc: 0.000, miningPower: 0, inventory: [], maxLevel: 1, currentLevelId: null, userInput: "" },
+
+        init: function() {
+            setTimeout(() => {
+                document.getElementById('game-loader').style.opacity = 0;
+                setTimeout(() => document.getElementById('game-loader').style.display = 'none', 500);
+            }, 800);
+            this.updateUI();
+        },
+
+        navigate: function(screenId) {
+            document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+            document.getElementById('screen-' + screenId).classList.add('active');
+            if(screenId === 'levels') this.renderLevels();
+            if(screenId === 'warehouse') this.renderInv();
+            if(screenId === 'shop') this.renderShop('miner');
+        },
+
+        renderLevels: function() {
+            const container = document.getElementById('levels-container');
+            container.innerHTML = "";
+            const chapters = [{ start: 1, title: "CHAPTER I: AWAKENING" }, { start: 6, title: "CHAPTER II: SHADOW WAR" }, { start: 11, title: "CHAPTER III: ZERO DAY" }];
+
+            LEVELS.forEach((lvl, index) => {
+                const chapter = chapters.find(c => c.start === lvl.id);
+                if (chapter) {
+                    const chDiv = document.createElement('div');
+                    chDiv.className = 'chapter-header'; chDiv.innerText = chapter.title;
+                    container.appendChild(chDiv);
+                }
+                const isLocked = lvl.id > this.state.maxLevel;
+                const isCompleted = lvl.id < this.state.maxLevel;
+                let statusClass = isLocked ? "locked" : "unlocked";
+                let titlePrefix = isLocked ? "🔒 " : (isCompleted ? "✅ " : "▶ ");
+                
+                const div = document.createElement('div');
+                div.className = `level-node ${statusClass}`;
+                div.innerHTML = `
+                    <div class="lvl-title">${titlePrefix}${lvl.title}</div>
+                    <div class="lvl-info">${lvl.story}</div>
+                    ${!isLocked ? `<button class="btn" style="width:auto; padding:5px 10px; font-size:12px; margin-top:5px" onclick="game.startLevel(${index})">EXECUTE</button>` : ''}
+                `;
+                container.appendChild(div);
+            });
+        },
+
+        startLevel: function(index) {
+            const lvl = LEVELS[index];
+            this.state.currentLevelId = index;
+            this.state.userInput = "";
+            this.navigate('gameplay');
+            document.getElementById('story-title').innerText = `任务简报 [${lvl.title}]`;
+            document.getElementById('story-text').innerText = lvl.story;
+            document.getElementById('task-hint').innerText = `补全代码以执行`;
+            this.renderCode();
+            this.renderKeyboard(lvl);
+        },
+
+        renderCode: function() {
+            const lvl = LEVELS[this.state.currentLevelId];
+            const displayCode = lvl.code.replace('____', this.state.userInput ? `<span class="filled">${this.state.userInput}</span>` : '<span class="blank">____</span>');
+            document.getElementById('code-display').innerHTML = displayCode;
+        },
+
+        renderKeyboard: function(lvl) {
+            const kb = document.getElementById('keyboard-display');
+            kb.innerHTML = "";
+            lvl.keys.forEach(k => {
+                const btn = document.createElement('button');
+                btn.className = "key-btn"; btn.innerText = k;
+                btn.onclick = () => { this.state.userInput = k; this.renderCode(); };
+                kb.appendChild(btn);
+            });
+            const runBtn = document.createElement('button');
+            runBtn.className = "key-btn run-btn"; runBtn.innerText = "运行脚本 (RUN)";
+            runBtn.onclick = () => this.checkResult();
+            kb.appendChild(runBtn);
+        },
+
+        checkResult: function() {
+            const lvl = LEVELS[this.state.currentLevelId];
+            if (this.state.userInput === lvl.answer) {
+                // ★★★ 成功弹窗 (酷炫版) ★★★
+                if (lvl.id === 15) {
+                    this.triggerEnding();
+                } else {
+                    // 使用自定义 Modal 替代 alert
+                    UI.modal(
+                        "COMPILATION SUCCESS", 
+                        "代码执行成功。Ghost 组织已验证你的工作。",
+                        "success",
+                        () => {
+                            this.state.btc += lvl.reward;
+                            if (lvl.id === this.state.maxLevel) this.state.maxLevel++;
+                            this.updateUI();
+                            this.navigate('levels');
+                        },
+                        `+ ₿ ${lvl.reward.toFixed(3)}`
+                    );
+                }
+            } else {
+                // ★★★ 错误弹窗 ★★★
+                UI.modal("SYNTAX ERROR", "代码逻辑错误或语法无效。\n请检查你的拼写。", "error");
+                this.state.userInput = "";
+                this.renderCode();
+            }
+        },
+
+        quitLevel: function() { this.navigate('levels'); },
+
+        mine: function() {
+            if (this.state.miningPower <= 0) {
+                UI.toast("错误: 未检测到挖矿硬件", "error"); return;
+            }
+            this.state.btc += this.state.miningPower;
+            this.updateUI();
+            UI.toast(`挖矿收益: +${this.state.miningPower.toFixed(4)} BTC`);
+        },
+
+        buy: function(id) {
+            const item = SHOP_DB.find(i => i.id === id);
+            if (this.state.btc >= item.price) {
+                this.state.btc -= item.price;
+                this.state.inventory.push(id);
+                if (item.type === 'miner' && item.power > this.state.miningPower) {
+                    this.state.miningPower = item.power;
+                    UI.modal("SYSTEM UPGRADE", `算力已提升至 ${(item.power*1000).toFixed(0)} H/s`, "success");
+                } else {
+                    UI.toast(`已购买: ${item.name}`);
+                }
+                this.updateUI();
+                this.renderShop(item.type);
+            } else {
+                UI.toast("交易失败: 余额不足", "error");
+            }
+        },
+
+        updateUI: function() {
+            document.getElementById('btc-display').innerText = "₿ " + this.state.btc.toFixed(3);
+            document.getElementById('level-display').innerText = "LVL: " + (this.state.maxLevel > 15 ? "MAX" : this.state.maxLevel);
+            const mineStatus = document.getElementById('mine-status');
+            if (this.state.miningPower > 0) mineStatus.innerText = `挖矿 (${(this.state.miningPower*1000).toFixed(0)} H/s)`;
+        },
+
+        renderShop: function(type) {
+            document.querySelectorAll('.shop-tab').forEach(el => el.classList.remove('active'));
+            document.getElementById('tab-' + type).classList.add('active');
+            const list = document.getElementById('shop-list');
+            list.innerHTML = "";
+            SHOP_DB.filter(i => i.type === type).forEach(item => {
+                const isOwned = this.state.inventory.includes(item.id);
+                const canAfford = this.state.btc >= item.price;
+                let btn = (isOwned && item.type !== 'miner') 
+                    ? `<button class="buy-btn" disabled>已拥有</button>` 
+                    : `<button class="buy-btn" onclick="game.buy('${item.id}')" ${!canAfford?'disabled':''}>₿ ${item.price.toFixed(3)}</button>`;
+                
+                const div = document.createElement('div');
+                div.className = "shop-item";
+                div.innerHTML = `<div style="font-size:24px; margin-right:10px">${item.icon}</div><div style="flex:1"><div style="color:white; font-weight:bold">${item.name}</div><div style="font-size:11px; color:#666">${item.desc}</div></div>${btn}`;
+                list.appendChild(div);
+            });
+        },
+
+        renderInv: function() {
+            const list = document.getElementById('inv-list');
+            list.innerHTML = "";
+            if(this.state.inventory.length === 0) list.innerHTML = "<div style='color:#555; grid-column:1/-1; text-align:center'>空空如也</div>";
+            this.state.inventory.forEach(id => {
+                const item = SHOP_DB.find(i => i.id === id);
+                list.innerHTML += `<div class="inv-slot"><div class="inv-icon">${item.icon}</div><div>${item.name}</div></div>`;
+            });
+        },
+
+        triggerEnding: function() {
+            document.getElementById('ending-ui').style.display = 'flex';
+            let rpm = 1000;
+            const interval = setInterval(() => {
+                rpm += Math.floor(Math.random() * 500);
+                if (rpm > 9999) rpm = 9999;
+                document.getElementById('rpm-counter').innerText = rpm;
+                if (rpm >= 9999) {
+                    clearInterval(interval);
+                    this.state.btc += 0.5;
+                    this.state.maxLevel = 16;
+                }
+            }, 100);
+        }
+    };
+
+    window.game = Game;
+    window.onload = () => Game.init();
+
+</script>
+</body>
+</html>
